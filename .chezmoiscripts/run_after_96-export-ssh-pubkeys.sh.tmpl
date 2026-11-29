@@ -1,0 +1,110 @@
+{{- if ne .chezmoi.os "windows" -}}
+{{- if has ".ssh/config" (default (list) (get . "personal")) -}}
+#!/usr/bin/env bash
+
+set -eufo pipefail
+
+# The ~/.ssh/*.pub files the SSH config's IdentityFile lines name are agent keys, not
+# files to keep in git: the private half lives in Bitwarden, and the public half is
+# whatever the agent can list. Export them from the agent on every apply, so a fresh
+# machine (a Windows box, above all) ends up with the same set without anyone copying
+# files around. Running again is harmless: a file is written only when its key differs,
+# and nothing is ever deleted — a key the agent no longer offers may still be the one
+# some other host expects.
+#
+# Only Bitwarden's agent is exported from. The machine's own agent holds keys of its own
+# (the id_rsa macOS launchd keeps, keys the Windows service keeps) that no IdentityFile
+# here names, and writing those out would put stray .pub files in ~/.ssh. Which agent is
+# asked comes from the IdentityAgent this config pins rather than from SSH_AUTH_SOCK,
+# because a GUI-launched ssh sees launchd's socket while the config points at Bitwarden.
+# SSH_PUBKEYS_FORCE=1 exports from whatever agent answers, for a machine that keeps its
+# keys somewhere else.
+#
+# The file name comes from the key's comment minus a trailing "(...)", because Bitwarden
+# scopes some keys to a user ("bw(root)") while the config refers to them as bw.pub.
+#
+# A locked Bitwarden vault answers the list request with an unlock prompt; either unlock
+# it or set SSH_PUBKEYS_SKIP=1 to leave this machine's files alone for one apply.
+
+skip() {
+    echo "ssh pubkeys: $*; skip" >&2
+    exit 0
+}
+
+if [ "${SSH_PUBKEYS_SKIP:-}" = "1" ]; then
+    echo "ssh pubkeys: SSH_PUBKEYS_SKIP=1; skip" >&2
+    exit 0
+fi
+
+config="$HOME/.ssh/config"
+agent=""
+if [ -f "$config" ]; then
+    agent=$(sed -nE 's/^[[:space:]]*IdentityAgent[[:space:]]+"?([^"[:space:]]+)"?[[:space:]]*$/\1/p' "$config" | head -n 1)
+fi
+case "$agent" in
+    "~/"*) agent="$HOME/${agent#\~/}" ;;
+esac
+if [ -z "$agent" ]; then
+    agent=${SSH_AUTH_SOCK:-}
+fi
+if [ -z "$agent" ]; then
+    skip "no ssh agent to ask"
+fi
+
+if [ "${SSH_PUBKEYS_FORCE:-}" != "1" ]; then
+    case "${agent##*/}" in
+        *bitwarden*) ;;
+        *) skip "agent $agent is not Bitwarden's" ;;
+    esac
+fi
+
+if ! keys=$(SSH_AUTH_SOCK="$agent" ssh-add -L 2>/dev/null); then
+    skip "agent $agent listed nothing"
+fi
+if [ -z "$keys" ]; then
+    skip "agent $agent listed nothing"
+fi
+
+dir="$HOME/.ssh"
+mkdir -p "$dir"
+
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+
+    # type blob comment — only the first two fields identify the key.
+    type=${line%% *}
+    rest=${line#* }
+    blob=${rest%% *}
+    case "$type" in
+        ssh-* | ecdsa-* | sk-*) ;;
+        *)
+            echo "ssh pubkeys: unrecognised agent line, skip" >&2
+            continue
+            ;;
+    esac
+    [ -n "$blob" ] || continue
+
+    comment=${rest#"$blob"}
+    comment=${comment# }
+    name=$(printf '%s' "$comment" \
+        | sed -E 's/[[:space:]]*\([^)]*\)[[:space:]]*$//' \
+        | tr -d '\n' \
+        | sed -E 's/[^A-Za-z0-9._+-]+/_/g')
+    if [ -z "$name" ]; then
+        echo "ssh pubkeys: agent key without a usable name, skip (name it in Bitwarden)" >&2
+        continue
+    fi
+
+    file="$dir/$name.pub"
+    if [ -f "$file" ]; then
+        have=$(awk 'NR == 1 { print $1, $2 }' "$file")
+        want="$type $blob"
+        [ "$have" = "$want" ] && continue
+    fi
+
+    printf '%s\n' "$line" >"$file"
+    chmod 644 "$file"
+    echo "ssh pubkeys: exported $name.pub"
+done <<<"$keys"
+{{- end }}
+{{- end }}

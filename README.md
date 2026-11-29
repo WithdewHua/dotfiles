@@ -40,12 +40,19 @@ untouched. The answer is stored as `personal` in the `data` section of
 | Choice | Deploys |
 | --- | --- |
 | `.pi/agent/models.json` | Pi's gateway API keys — needed for Pi to reach a provider |
-| `.ssh/config` | the SSH host list — private/public keys and known_hosts are never managed (Bitwarden) |
+| `.ssh/config` | the SSH host list — private keys are never managed (Bitwarden); the `.pub` files come from its agent |
 | `.claude` | `~/.claude/settings.json` and the statusline — replaces its Claude settings |
 | `.config/opencode` | `~/.config/opencode/opencode.json` — only when opencode is installed |
 
 Nothing selected needs no GPG at all, and `gpg-agent.conf` is always managed because it
 holds no secrets. A config without `personal` manages none of the files above.
+
+`.ssh/config` is an encrypted *template*, so each `IdentityAgent` line names the agent the
+machine actually has: Bitwarden's Unix socket on macOS/Linux (a GUI-launched ssh inherits
+launchd's own `SSH_AUTH_SOCK`, so the path is pinned rather than left to the environment),
+and OpenSSH's named pipe on Windows, where the `OpenSSH Authentication Agent` service has
+to be disabled for Bitwarden to own it. Edit it with `chezmoi edit .ssh/config`; re-adding
+it with `chezmoi re-add` would store the rendered text and drop the per-OS condition.
 
 ## Windows
 
@@ -95,6 +102,8 @@ terminal emulator, and vim files are skipped by `chezmoi apply` — see `.chezmo
   because Neovim on Windows otherwise reads `%LOCALAPPDATA%\nvim`.
 - `run_onchange_after_90-install-pi-packages.ps1` installs and patches the Pi packages
   from `~/.pi/agent/settings.json`, the same pipeline the macOS/Linux apply runs.
+- `run_after_96-export-ssh-pubkeys.ps1` writes the `~/.ssh/*.pub` files the SSH config
+  names, from the Bitwarden agent, so this machine can pick the right key out of it.
 
 ## Managed
 
@@ -128,6 +137,19 @@ terminal emulator, and vim files are skipped by `chezmoi apply` — see `.chezmo
 ### SSH
 
 - `~/.ssh/config` (encrypted). Private keys live in Bitwarden, not here.
+- `~/.ssh/*.pub` are exported from the agent by
+  `run_after_96-export-ssh-pubkeys.{sh,ps1}`: one `<name>.pub` per key the agent lists,
+  named after the key's comment minus a trailing `(…)` (`bw(root)` becomes `bw.pub`).
+  `IdentityFile` plus `IdentitiesOnly` needs the public half on disk to tell ssh which
+  agent key a host wants, so these files are generated rather than committed. The script
+  runs on every apply, rewrites only keys whose blob changed, and never deletes — after
+  rotating a key in Bitwarden the new blob simply overwrites the old file.
+  It asks Bitwarden's agent only: the agent comes from the `IdentityAgent` this config
+  pins rather than from `SSH_AUTH_SOCK` (a GUI-launched ssh sees launchd's socket instead),
+  and on Windows it skips while the `OpenSSH Authentication Agent` service owns the pipe.
+  An OS agent's own keys are therefore never written out; `SSH_PUBKEYS_FORCE=1` overrides
+  that for a machine that keeps its keys somewhere else, and `SSH_PUBKEYS_SKIP=1` leaves
+  one apply alone when the vault is locked and you would rather not answer its prompt.
 
 ### GnuPG
 

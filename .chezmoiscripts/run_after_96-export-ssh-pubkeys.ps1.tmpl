@@ -1,0 +1,99 @@
+{{- if eq .chezmoi.os "windows" -}}
+{{- if has ".ssh/config" (default (list) (get . "personal")) -}}
+$ErrorActionPreference = "Stop"
+
+# The ~/.ssh/*.pub files the SSH config's IdentityFile lines name are agent keys, not
+# files to keep in git: the private half lives in Bitwarden, and the public half is
+# whatever the agent can list. Export them from the agent on every apply, so this
+# machine ends up with the same set as the others without anyone copying files around.
+# Running again is harmless: a file is written only when its key differs, and nothing
+# is ever deleted — a key the agent no longer offers may still be the one some other
+# host expects.
+#
+# Only Bitwarden's agent is exported from. Windows keeps no separate socket per agent:
+# Bitwarden takes over OpenSSH's standard named pipe, so the pipe belongs to Bitwarden
+# only while the "OpenSSH Authentication Agent" service (ssh-agent) is stopped — that is
+# the same prerequisite Bitwarden documents. A running service means the keys in the pipe
+# are the OS agent's, and writing those out would put stray .pub files in ~/.ssh.
+# SSH_PUBKEYS_FORCE=1 exports from whatever agent answers.
+#
+# The file name comes from the key's comment minus a trailing "(...)", because
+# Bitwarden scopes some keys to a user ("bw(root)") while the config refers to them
+# as bw.pub.
+#
+# A locked Bitwarden vault answers the list request with an unlock prompt; either
+# unlock it or set SSH_PUBKEYS_SKIP=1 to leave this machine's files alone for one apply.
+
+function Skip-Pubkeys($reason) {
+    Write-Host "[ssh pubkeys] $reason; skip"
+    exit 0
+}
+
+if ($env:SSH_PUBKEYS_SKIP -eq "1") {
+    Skip-Pubkeys "SSH_PUBKEYS_SKIP=1"
+}
+
+if ($env:SSH_PUBKEYS_FORCE -ne "1") {
+    $agentService = Get-Service -Name ssh-agent -ErrorAction SilentlyContinue
+    if ($agentService -and $agentService.Status -eq "Running") {
+        Skip-Pubkeys "the OpenSSH Authentication Agent service owns the pipe, not Bitwarden"
+    }
+    $bitwarden = Get-Process -Name Bitwarden* -ErrorAction SilentlyContinue
+    if (-not $bitwarden) {
+        Skip-Pubkeys "the Bitwarden desktop app is not running"
+    }
+}
+
+$sshAdd = Get-Command ssh-add.exe -ErrorAction SilentlyContinue
+if (-not $sshAdd) {
+    Skip-Pubkeys "ssh-add.exe not found"
+}
+
+$lines = @()
+try {
+    $lines = & $sshAdd.Source -L 2>$null
+} catch {
+    Skip-Pubkeys "the agent listed nothing"
+}
+if (-not $lines -or $LASTEXITCODE -ne 0) {
+    Skip-Pubkeys "the agent listed nothing"
+}
+
+$dir = Join-Path $env:USERPROFILE ".ssh"
+if (-not (Test-Path $dir)) {
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+}
+
+foreach ($line in $lines) {
+    if (-not $line) { continue }
+
+    $fields = $line -split '\s+', 3
+    if ($fields.Count -lt 2) { continue }
+    if ($fields[0] -notmatch '^(ssh-|ecdsa-|sk-)') {
+        Write-Host "[ssh pubkeys] unrecognised agent line; skip"
+        continue
+    }
+
+    $type = $fields[0]
+    $blob = $fields[1]
+    $comment = if ($fields.Count -ge 3) { $fields[2] } else { "" }
+
+    $name = ($comment -replace '\s*\([^)]*\)\s*$', '') -replace '[^A-Za-z0-9._+-]', '_'
+    if (-not $name) {
+        Write-Host "[ssh pubkeys] agent key without a usable name; skip (name it in Bitwarden)"
+        continue
+    }
+
+    $file = Join-Path $dir "$name.pub"
+    if (Test-Path $file) {
+        $have = (Get-Content -LiteralPath $file -TotalCount 1) -split '\s+', 3
+        if ($have.Count -ge 2 -and $have[0] -eq $type -and $have[1] -eq $blob) {
+            continue
+        }
+    }
+
+    [IO.File]::WriteAllText($file, "$line`n")
+    Write-Host "[ssh pubkeys] exported $name.pub"
+}
+{{- end }}
+{{- end }}
