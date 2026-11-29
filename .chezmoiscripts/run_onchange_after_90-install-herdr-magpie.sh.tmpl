@@ -1,0 +1,24 @@
+{{- if and (ne .chezmoi.os "windows") (lookPath "herdr-app") -}}
+#!/usr/bin/env bash
+
+set -eufo pipefail
+
+# herdr-magpie (live routing/quota panel for Herdr) ships its own installer:
+# it downloads the latest release, verifies its sha256, copies layouts/ and
+# mods/ over the install, keeps an existing mods/routing/config.json, then
+# runs `herdr-app check` and switches the layout to Magpie.
+#
+# The mods are third-party build output (a 4000-line main.js, 87 icons, its own
+# sha256 self-update), so they stay out of dotfiles -- only the config is
+# managed here. Once installed, the panel updates itself, so this script only
+# fills in a machine that has never had it.
+HERDR_HOME="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
+
+if [ -f "$HERDR_HOME/mods/routing/main.js" ]; then
+    echo "herdr-magpie already installed in $HERDR_HOME; the panel updates itself from here"
+    exit 0
+fi
+
+curl -fsSL https://dorokuma.github.io/hm | bash
+
+{{ end -}}

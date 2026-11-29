@@ -1,0 +1,39 @@
+{{- /* Windows counterpart of run_onchange_after_90-install-herdr-magpie.sh.tmpl:
+       herdr-magpie ships its own installer, so this only fills in a machine
+       where herdr-app exists and the mod was never installed. The mods stay
+       out of dotfiles (third-party build output with its own sha256
+       self-update); only mods/routing/config.json is managed here. */ -}}
+{{- $herdrHome := joinPath .chezmoi.homeDir ".config" "herdr-app" -}}
+{{- $herdrPresent := or (lookPath "herdr-app") (stat $herdrHome) (stat (joinPath .chezmoi.homeDir "AppData" "Local" "Programs" "herdr-app")) -}}
+{{- if and (eq .chezmoi.os "windows") $herdrPresent -}}
+# herdr-magpie (live routing/quota panel for Herdr). The official installer
+# downloads the latest release, verifies its SHA-256, copies layouts\ and
+# mods\ over the install, keeps an existing mods\routing\config.json, then runs
+# `herdr-app check` and switches the layout to Magpie. Once installed the
+# panel updates itself, so this only fills in a machine that never had it.
+$ErrorActionPreference = "Stop"
+
+# Where herdr-app looks for mods, in the order its own src/mods.rs resolves it:
+#   1. a non-empty HERDR_APP_HOME
+#   2. a non-empty XDG_CONFIG_HOME -> <XDG_CONFIG_HOME>\herdr-app
+#   3. %USERPROFILE%\.config\herdr-app
+if (-not [string]::IsNullOrEmpty($env:HERDR_APP_HOME)) {
+  $HerdrHome = $env:HERDR_APP_HOME
+} elseif (-not [string]::IsNullOrEmpty($env:XDG_CONFIG_HOME)) {
+  $HerdrHome = Join-Path $env:XDG_CONFIG_HOME 'herdr-app'
+} elseif (-not [string]::IsNullOrEmpty($env:USERPROFILE)) {
+  $HerdrHome = Join-Path (Join-Path $env:USERPROFILE '.config') 'herdr-app'
+} else {
+  $HerdrHome = $null
+}
+
+if ($null -ne $HerdrHome -and (Test-Path -LiteralPath (Join-Path $HerdrHome 'mods\routing\main.js'))) {
+  Write-Host "herdr-magpie already installed in $HerdrHome; the panel updates itself from here"
+  return
+}
+
+# irm | iex rather than a downloaded .ps1: a file on disk would not run under
+# the default Restricted execution policy that this pipeline sidesteps.
+irm https://dorokuma.github.io/hm.ps1 | iex
+
+{{ end -}}
