@@ -1,5 +1,5 @@
 {{- /* Device-specific advisor model: personal machine uses magpie with a fallback, the company machine uses the company gateway and has no fallback. Reuse .work_machine for any future per-device divergence. */ -}}
-{{- $advisor := "magpie/auto/gpt-6-astra" -}}
+{{- $advisor := "magpie/auto/gpt-6.2-astra" -}}
 {{- $fallback := "magpie/group/claude-opus-5-5" -}}
 {{- if .work_machine -}}
 {{-   $advisor = "company/glm-5.4" -}}
