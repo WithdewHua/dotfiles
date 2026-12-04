@@ -1,6 +1,6 @@
 {{- /* Device-specific historian/dreamer models: personal machine uses the magpie gateway with magpie fallbacks, the company machine uses the company gateway and has no fallback (glm-5.3 is too expensive to use as a silent fallback). Reuse .work_machine for any future per-device divergence. */ -}}
 {{- $secondary := "magpie/group/deepseek-flash" -}}
-{{- $secondaryFallbacks := list "magpie/gemini-3.8-flash-high" "magpie/gpt-6-luna" -}}
+{{- $secondaryFallbacks := list "magpie/gpt-6-luna" -}}
 {{- if .work_machine -}}
 {{-   $secondary = "company/glm-5.3-flash" -}}
 {{-   $secondaryFallbacks = list -}}
@@ -38,7 +38,7 @@
     // 无阶梯加价的 1M 级窗口模型：300k = 30% 窗口 (可用 872k)
     "claude": 300000,
     // flash/轻量家族的长上下文能力最可疑，统一压到 23–28% 窗口：
-    // gemini-3.8-flash-high 240k = 23% (可用 983k)
+    // gemini-4 家族 240k = 23% (可用 983k)
     "gemini": 240000,
     // glm-5.3 / glm-5.3-flash 240k = 24% (可用 869k)
     "glm": 240000,
