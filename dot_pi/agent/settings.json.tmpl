@@ -8,7 +8,7 @@
 {
   "defaultProvider": "{{ $provider }}",
   "defaultModel": "{{ $model }}",
-  "lastChangelogVersion": "1.6.0",
+  "lastChangelogVersion": "1.8.0",
   "theme": "dark",
   "packages": [
     "npm:pi-web-access",
@@ -71,7 +71,6 @@
   },
   "showHardwareCursor": true,
   "cacheWarming": "idle",
-  "showCacheMissNotices": true,
   "followUpMode": "one-at-a-time",
   "markdown": {
     "mermaid": "streaming"
@@ -85,14 +84,20 @@
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-web-access\",\"scope\":\"user\"}": "0.48.0",
     "{\"source\":\"npm:@czottmann/pi-automode\",\"scope\":\"user\"}": "1.18.0",
-    "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.8.4",
+    "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.9.1",
     "{\"source\":\"npm:pi-rtk-optimizer\",\"scope\":\"user\"}": "0.9.0",
-    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.63.8",
+    "{\"source\":\"npm:@narumitw/pi-btw\",\"scope\":\"user\"}": "0.65.0",
     "{\"source\":\"npm:@hank-warren/pi-stats\",\"scope\":\"user\"}": "0.5.0",
-    "{\"source\":\"npm:pi-sticky-model\",\"scope\":\"user\"}": "0.4.12",
-    "{\"source\":\"npm:pi-advisor-flow\",\"scope\":\"user\"}": "0.16.0"
+    "{\"source\":\"npm:pi-sticky-model\",\"scope\":\"user\"}": "0.4.15",
+    "{\"source\":\"npm:pi-advisor-flow\",\"scope\":\"user\"}": "0.18.1"
   },
   "compaction": {
     "enabled": false
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
   }
 }
