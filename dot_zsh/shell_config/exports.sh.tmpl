@@ -114,3 +114,8 @@ pathappend $HOME/.opencode/bin
 # Pi coding agent: keep settings, models, and pi-web-access config together
 export PI_CODING_AGENT_DIR="$HOME/.pi/agent"
 
+# Pi: also send copied text with OSC 52. Needed when pi runs in a terminal that is
+# attached from another machine without SSH variables in its environment (Herdr remote
+# clients, tmux attach, IDE daemons): without it pi only writes this machine's clipboard.
+export PI_CLIPBOARD_OSC52=1
+
