@@ -219,8 +219,22 @@ function patchArrayCandidateFile(path) {
 //
 // An image is billed PI_IMAGE_TOKENS in every bound: the base64 payload is a wire
 // detail, not prose.
+//
+// @cortexkit/pi-magic-context >= 0.49.127 implements the same accounting
+// natively: tokenizePiMessages charges PI_IMAGE_TOKENS per image, the fit paths
+// price messages via piFitMessageBytesPricingImages (image data stripped,
+// priced at bytesPerImage tokens), and overflow recovery credits images with
+// piRecoveryImageCredit (~0.7 tokens per base64 char) minus the flat
+// PI_IMAGE_TOKENS floor instead of tokenizing the base64 as prose. When the
+// native implementation is present the legacy transforms below are skipped so
+// fresh upstream no longer reads as "unrecognised"; they still apply to older
+// dists.
 const IMAGE_DELTA_MARKER = "magic-context patch: image delta counts overhead only";
 const IMAGE_FIT_MARKER = "magic-context patch: image fit bytes capped";
+
+// Needle for the upstream-native implementation described above (0.49.127+).
+const UPSTREAM_NATIVE_IMAGE_ACCOUNTING =
+  "function piFitMessageBytesPricingImages(raw, bytesPerImage = PI_IMAGE_TOKENS)";
 
 const IMAGE_TRANSFORMS = [
   {
@@ -277,6 +291,12 @@ function patchImageTokenFile(path) {
     return;
   }
   let code = readFileSync(path, "utf8");
+  if (code.includes(UPSTREAM_NATIVE_IMAGE_ACCOUNTING)) {
+    console.log(
+      `[pi-packages] magic-context image accounting native upstream >=0.49.127 (${path}); skipping legacy patch`
+    );
+    return;
+  }
   const applied = [];
   const missing = [];
   for (const transform of IMAGE_TRANSFORMS) {
