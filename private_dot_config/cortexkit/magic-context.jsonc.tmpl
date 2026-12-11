@@ -61,8 +61,16 @@
       "fallback_models": [{{ template "modelList" $secondaryFallbacks }}]{{ end }}
     }
   },
+  // 本地嵌入模型。默认 local 只用英文的 all-MiniLM-L6-v2，对中文语料几乎无效
+  //（实测 40 条中文查询 top-1 命中率 5%）；bge-small-zh-v1.5 是中文专用 512 维模型，
+  // 同口径实测 top-1 57.5%、top-5 62.5%，峰值 RSS 258MB、单块 9ms。
+  // 换模型会改 provider_identity → 新 generation，历史 chunk 与 memory 向量全部重嵌一次。
+  // 刻意不设 max_input_tokens：默认 512（实际生效 460）是检索粒度而非模型上限，
+  // 放大到 2048/8192 只会把长段对话糊成单向量、拉低排序精度，且改动本身会再触发一次重嵌。
   "embedding": {
-    "provider": "local"
+    "provider": "local",
+    "model": "Xenova/bge-small-zh-v1.5",
+    "local_dtype": "q8"
   },
   // cache_ttl = MC 假设「提供方缓存还热」的时长(只影响 MC 何时愿意改写前缀,不改提供方行为):
   //   【有官方文档】claude   5m  — Anthropic 默认档;已核实:你的写入溢价 1.25× 正好是 5m 档,
